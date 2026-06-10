@@ -8,7 +8,7 @@ if str(ROOT_DIR) not in sys.path:
 import streamlit as st
 
 from src.config.configuracao_projeto import carregar_configuracao
-from src.discussion.recuperador import recuperar_trechos
+from app.core.discussao_adapter import recuperar_trechos_para_discussao
 from src.discussion.gerador_discussao import gerar_discussao
 
 BASE_DIR = Path('data/projects')
@@ -56,12 +56,18 @@ top_k = st.slider(
     value=5
 )
 
+estilo_citacao = st.selectbox(
+    'Estilo de citação',
+    ['ABNT', 'Vancouver'],
+    index=0
+)
+
 if st.button('Buscar evidências e gerar discussão'):
     if not consulta.strip():
         st.warning('Informe uma consulta ou cole os resultados para buscar evidências.')
     else:
         with st.spinner('Buscando trechos relevantes na base científica...'):
-            trechos = recuperar_trechos(projeto, consulta, top_k=top_k)
+            trechos = recuperar_trechos_para_discussao(consulta, top_k=top_k)
 
         st.session_state['trechos_para_discussao'] = trechos
 
@@ -69,7 +75,8 @@ if st.button('Buscar evidências e gerar discussão'):
             discussao = gerar_discussao(
                 resultados_texto=resultados_texto,
                 trechos_recuperados=trechos,
-                configuracao=configuracao
+                configuracao=configuracao,
+                estilo_citacao=estilo_citacao
             )
 
         st.session_state['discussao_texto'] = discussao

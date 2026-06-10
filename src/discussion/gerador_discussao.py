@@ -1,3 +1,27 @@
+
+
+def montar_citacao(trecho, indice, estilo):
+    autores = str(trecho.get("autores", "")).strip()
+    ano = str(trecho.get("ano", "")).strip()
+
+    if estilo == "Vancouver":
+        return f"({indice})"
+
+    if autores:
+        primeiro = autores.split(";")[0]
+        sobrenome = primeiro.split()[-1].upper()
+
+        if ano:
+            return f"({sobrenome}, {ano})"
+
+        return f"({sobrenome})"
+
+    if ano:
+        return f"(Autor, {ano})"
+
+    return "(Autor)"
+
+
 def gerar_discussao(resultados_texto, trechos_recuperados, configuracao=None, metodologia_texto=''):
     configuracao = configuracao or {}
 
@@ -25,7 +49,20 @@ def gerar_discussao(resultados_texto, trechos_recuperados, configuracao=None, me
         texto = trecho.get('texto', '')
         texto_curto = texto[:900].strip()
 
-        literatura += f'\n\nEvidência {i} — {artigo}:\n{texto_curto}'
+        citacao = montar_citacao(
+            trecho,
+            i,
+            estilo_citacao
+        )
+
+        literatura += f'''
+
+Evidência {i} {citacao}
+
+Artigo: {artigo}
+
+{texto_curto}
+'''
 
     if idioma == 'Inglês':
         return f'''
