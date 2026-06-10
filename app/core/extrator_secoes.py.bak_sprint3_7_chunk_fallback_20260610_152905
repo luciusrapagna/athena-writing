@@ -1,0 +1,134 @@
+import re
+import sqlite3
+from pathlib import Path
+
+DB_PATH = Path(__file__).resolve().parents[1] / "db" / "athena_writing.db"
+
+SECOES = [
+    "resumo",
+    "abstract",
+    "introdução",
+    "introducao",
+    "justificativa",
+    "objetivo",
+    "objetivos",
+    "metodologia",
+    "métodos",
+    "metodos",
+    "materiais e métodos",
+    "materiais e metodos",
+    "resultados",
+    "discussão",
+    "discussao",
+    "conclusão",
+    "conclusao",
+    "considerações finais",
+    "consideracoes finais",
+    "referências",
+    "referencias",
+]
+
+MAPA = {
+    "introducao": "Introdução",
+    "introdução": "Introdução",
+    "resumo": "Resumo",
+    "abstract": "Abstract",
+    "justificativa": "Justificativa",
+    "objetivo": "Objetivos",
+    "objetivos": "Objetivos",
+    "metodologia": "Metodologia",
+    "métodos": "Metodologia",
+    "metodos": "Metodologia",
+    "materiais e métodos": "Metodologia",
+    "materiais e metodos": "Metodologia",
+    "resultados": "Resultados",
+    "discussão": "Discussão",
+    "discussao": "Discussão",
+    "conclusão": "Conclusão",
+    "conclusao": "Conclusão",
+    "considerações finais": "Conclusão",
+    "consideracoes finais": "Conclusão",
+    "referências": "Referências",
+    "referencias": "Referências",
+}
+
+def normalizar(t):
+    return re.sub(r"\s+", " ", (t or "")).strip()
+
+def detectar_secoes(texto):
+    if not texto:
+        return []
+
+    linhas = texto.splitlines()
+    candidatos = []
+
+    for i, linha in enumerate(linhas):
+        l = normalizar(linha).lower().strip(":.-—– ")
+        if not l:
+            continue
+
+        if len(l) <= 80:
+            for secao in SECOES:
+                if l == secao or re.match(rf"^\d+(\.\d+)?\s+{re.escape(secao)}$", l):
+                    candidatos.append((i, secao))
+                    break
+
+    trechos = []
+
+    for idx, (linha_inicio, secao) in enumerate(candidatos):
+        linha_fim = candidatos[idx + 1][0] if idx + 1 < len(candidatos) else len(linhas)
+        conteudo = "\n".join(linhas[linha_inicio + 1:linha_fim]).strip()
+
+        if len(conteudo) >= 120:
+            trechos.append({
+                "tipo_trecho": MAPA.get(secao, secao.title()),
+                "conteudo": conteudo
+            })
+
+    return trechos
+
+def limpar_trechos_documento(cur, documento_id):
+    cur.execute("DELETE FROM trechos_cientificos WHERE documento_id = ?", (documento_id,))
+
+def processar():
+    con = sqlite3.connect(DB_PATH)
+    cur = con.cursor()
+
+    docs = cur.execute("""
+        SELECT id, titulo, area, palavras_chave, texto_completo
+        FROM documentos
+        WHERE texto_completo IS NOT NULL AND length(texto_completo) > 200
+    """).fetchall()
+
+    total_trechos = 0
+
+    for documento_id, titulo, area, palavras_chave, texto in docs:
+        trechos = detectar_secoes(texto)
+
+        limpar_trechos_documento(cur, documento_id)
+
+        for ordem, trecho in enumerate(trechos, start=1):
+            cur.execute("""
+                INSERT INTO trechos_cientificos
+                (documento_id, tipo_trecho, titulo, area, conteudo, palavras_chave)
+                VALUES (?, ?, ?, ?, ?, ?)
+            """, (
+                documento_id,
+                trecho["tipo_trecho"],
+                titulo,
+                area,
+                trecho["conteudo"],
+                palavras_chave
+            ))
+            total_trechos += 1
+
+        print(f"Documento {documento_id} | {titulo} | trechos extraídos: {len(trechos)}")
+
+    con.commit()
+    con.close()
+
+    print(f"Total de documentos processados: {len(docs)}")
+    print(f"Total de trechos gravados: {total_trechos}")
+
+if __name__ == "__main__":
+    processar()
